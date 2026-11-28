@@ -1,4 +1,4 @@
-# =====================================================================
+﻿# =====================================================================
 #  YTFLAC Installer for Windows (PowerShell 5.1+ or PowerShell 7)
 # =====================================================================
 #  Install / update (paste into PowerShell):
@@ -9,7 +9,8 @@
 #
 #  No admin rights needed. Python and ffmpeg are installed for you via uv;
 #  ffmpeg is bundled by imageio-ffmpeg.
-#  (This file is plain ASCII on purpose, so it works in every PowerShell.)
+#  This file is saved as UTF-8 (with BOM) so the logo and box-drawing
+#  characters render correctly in every PowerShell version.
 # =====================================================================
 
 & {
@@ -61,27 +62,38 @@
         $N = $esc + '[0m'; $R = $esc + '[1;38;5;196m'; $G = $esc + '[1;38;5;82m'
         $Y = $esc + '[1;38;5;220m'; $C = $esc + '[1;38;5;51m'; $W = $esc + '[1;38;5;255m'
         $GRAY = $esc + '[38;5;244m'; $LAV = $esc + '[1;38;5;183m'; $TEAL = $esc + '[1;38;5;80m'
+        $SHADOW = $esc + '[0;38;5;99m'; $GOLD = $esc + '[1;38;5;178m'
         $ClrLine = "`r" + $esc + '[K'
     } else {
-        $N=''; $R=''; $G=''; $Y=''; $C=''; $W=''; $GRAY=''; $LAV=''; $TEAL=''; $ClrLine = "`r" + (' ' * 70) + "`r"
+        $N=''; $R=''; $G=''; $Y=''; $C=''; $W=''; $GRAY=''; $LAV=''; $TEAL=''; $SHADOW=''; $GOLD=''
+        $ClrLine = "`r" + (' ' * 70) + "`r"
     }
 
     $CHK = U 0x2714; $CROSS = U 0x2718; $WARN = U 0x26A0; $PLAY = U 0x25B6
     $RULE = U 0x2501; $BAR_ON = U 0x25B0; $BAR_OFF = U 0x25B1
-    $VBAR = U 0x2503; $ARROW = U 0x25B8
+    $VBAR = U 0x2503; $ARROW = U 0x25B8; $BOLT = U 0x26A1
     $TOPL = U 0x250F; $BOTL = U 0x2517
     $Frames = @(0x280B,0x2819,0x2839,0x2838,0x283C,0x2834,0x2826,0x2827,0x2807,0x280F | ForEach-Object { U $_ })
 
     $LogoEnc = @(
-        '   _  __ ___   __  ____  _______ ____'
-        '  | |/ //   | / / / / / / / ___// __ \'
-        '  |   // /| |/ / / / / / /\__ \/ / / /'
-        ' /   |/ ___ / /_/ / /_/ /___/ / /_/ /'
-        '/_/|_/_/  |_\____/\____//____/_____/'
+        '██╗   ██╗████████╗███████╗██╗      █████╗  ██████╗ '
+        '╚██╗ ██╔╝╚══██╔══╝██╔════╝██║     ██╔══██╗██╔════╝ '
+        ' ╚████╔╝    ██║   █████╗  ██║     ███████║██║      '
+        '  ╚██╔╝     ██║   ██╔══╝  ██║     ██╔══██║██║      '
+        '   ██║      ██║   ██║     ███████╗██║  ██║╚██████╗ '
+        '   ╚═╝      ╚═╝   ╚═╝     ╚══════╝╚═╝  ╚═╝ ╚═════╝ '
     )
 
     # ---------- Helpers ----------
     $St = @{ Step = 0; Total = 1; Rc = ''; Notes = (New-Object System.Collections.ArrayList) }
+
+    function Get-Cols {
+        try {
+            $w = $Host.UI.RawUI.WindowSize.Width
+            if ($w -gt 0) { return $w }
+        } catch { }
+        return 80
+    }
 
     function Get-MiniBar([int]$Done) {
         $s = ''
@@ -90,13 +102,34 @@
     }
 
     function Show-Header {
+        $cols = Get-Cols
+        Clear-Host
         Write-Host ''
-        foreach ($l in $LogoEnc) { Write-Host (' ' + $LAV + $l + $N) }
-        Write-Host ('              ' + $TEAL + 'FLAC Downloader Installer' + $N)
+        if ($cols -ge 52) {
+            $pad = [Math]::Floor(($cols - 51) / 2)
+            if ($pad -lt 0) { $pad = 0 }
+            $padStr = ' ' * $pad
+            foreach ($l in $LogoEnc) {
+                $shadowed = $l -replace '█', ($LAV + '█' + $SHADOW)
+                Write-Host ($padStr + $SHADOW + $shadowed + $N)
+            }
+            $sub = 'FLAC Downloader Installer'
+            $pad2 = [Math]::Floor(($cols - $sub.Length) / 2); if ($pad2 -lt 0) { $pad2 = 0 }
+            Write-Host ((' ' * $pad2) + $TEAL + $sub + $N)
+        } else {
+            Write-Host (' ' + $LAV + 'YTFLAC' + $N + ' ' + $TEAL + 'Installer' + $N)
+        }
         Write-Host ''
     }
 
     function Show-Rule([int]$Width, [string]$Color) { Write-Host ($Color + ($RULE * $Width) + $N) }
+
+    function Show-FailBox([string]$Title, [string[]]$Lines) {
+        Write-Host (' ' + $Y + $VBAR + ' ' + $WARN + ' ' + $Title + $N)
+        Write-Host (' ' + $Y + $VBAR + $N)
+        foreach ($l in $Lines) { Write-Host (' ' + $Y + $VBAR + $N + ' ' + $l) }
+        Write-Host ''
+    }
 
     function Show-Done([string]$Msg) { $St.Step++; Write-Host (' ' + $G + $CHK + $N + ' ' + $G + (Get-MiniBar $St.Step) + $N + ' ' + $Msg) }
     function Show-Skip([string]$Msg) { $St.Step++; Write-Host (' ' + $Y + $WARN + $N + ' ' + $Y + (Get-MiniBar $St.Step) + $N + ' ' + $Msg) }
@@ -191,8 +224,9 @@
         Show-Header
 
         if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
-            Write-Host (' ' + $Y + $WARN + ' This installer is for Windows' + $N)
-            Write-Host (' ' + $GRAY + ' On Linux, macOS or Termux use install.sh instead.' + $N)
+            Show-FailBox 'This installer is for Windows' @(
+                'On Linux, macOS or Termux, run install.sh instead.'
+            )
             return
         }
 

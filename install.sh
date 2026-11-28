@@ -87,7 +87,7 @@ get_cols() {
 has_tty() { ( : < /dev/tty ) 2>/dev/null; }
 
 print_header() {
-    local cols pad line sub="FLAC Downloader Installer" brand="⚡ XAUUSD"
+    local cols pad line sub="FLAC Downloader Installer"
     cols=$(get_cols)
     clear
     echo
@@ -100,11 +100,8 @@ print_header() {
         pad=$(( (cols - ${#sub}) / 2 ))
         if [ "$pad" -lt 0 ]; then pad=0; fi
         printf '%*s%s%s%s\n' "$pad" '' "$TEAL" "$sub" "$N"
-        pad=$(( (cols - ${#brand}) / 2 ))
-        if [ "$pad" -lt 0 ]; then pad=0; fi
-        printf '%*s%s%s%s\n' "$pad" '' "$GOLD" "$brand" "$N"
     else
-        printf '%sYTFLAC%s %sInstaller%s  %s⚡ XAUUSD%s\n' "$LAV" "$N" "$TEAL" "$N" "$GOLD" "$N"
+        printf '%sYTFLAC%s %sInstaller%s\n' "$LAV" "$N" "$TEAL" "$N"
     fi
     echo
 }
