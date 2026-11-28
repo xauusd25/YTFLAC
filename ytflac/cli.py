@@ -25,7 +25,6 @@ LOGO = r"""
 
 def print_banner():
     console.print(f"[bold cyan]{LOGO}[/bold cyan]")
-    console.print("[bold yellow]⚡ XAUUSD[/bold yellow]", justify="center")
     console.print(
         Panel(
             f"[bold cyan]YTFLAC v{__version__}[/bold cyan] · [bold magenta]DEV: {DEV}[/bold magenta]\n"
