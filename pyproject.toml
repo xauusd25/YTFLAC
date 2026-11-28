@@ -24,6 +24,7 @@ dependencies = [
     "yt-dlp[default]",
     "mutagen",
     "rich",
+    "ffmpeg",
     "Pillow",
 ]
 
