@@ -1,6 +1,7 @@
 import os
 import re
 import shutil
+import sys
 
 import yt_dlp
 from yt_dlp.postprocessor.common import PostProcessor
@@ -10,18 +11,6 @@ from yt_dlp.postprocessor import (
     FFmpegMetadataPP,
 )
 from PIL import Image
-from rich.console import Console
-from rich.progress import (
-    BarColumn,
-    DownloadColumn,
-    Progress,
-    TaskProgressColumn,
-    TextColumn,
-    TimeRemainingColumn,
-    TransferSpeedColumn,
-)
-
-console = Console()
 
 # yt-dlp doesn't stream native FLAC from YouTube; the source streams are
 # Opus/M4A. To deliver "FLAC Lossless" output, we grab the highest-fidelity
@@ -89,73 +78,47 @@ def _short_title(name, limit=34):
     return label
 
 
-def _build_progress():
-    """A Rich progress bar showing: title, bar, percentage, downloaded/total
-    size, speed and ETA. `transient=True` means it clears itself once a file
-    finishes, so the CLI's own ✔ summary line is the only thing left behind."""
-    return Progress(
-        TextColumn("[bold cyan]{task.description}"),
-        BarColumn(bar_width=28, complete_style="magenta", finished_style="green"),
-        TaskProgressColumn(),
-        TextColumn("\u2022"),
-        DownloadColumn(),
-        TextColumn("\u2022"),
-        TransferSpeedColumn(),
-        TextColumn("\u2022"),
-        TimeRemainingColumn(),
-        console=console,
-        transient=True,
-    )
-
-
 class _ProgressHook:
-    """Bridges yt-dlp's progress_hooks callback into a Rich Progress bar.
+    """Show one plain hash progress bar while each audio stream downloads."""
 
-    yt-dlp calls this many times a second with a dict describing the current
-    download; this keeps one Rich task per file (keyed by its filename) and
-    updates its completed/total byte counts as the download proceeds.
-    """
-
-    def __init__(self, progress):
-        self._progress = progress
-        self._tasks = {}   # filename -> task_id
-        self._totals = {}  # filename -> last known total bytes (tracked
-        #                      ourselves rather than read back off the task,
-        #                      since Progress.tasks is a plain list and
-        #                      indexing it by task_id is not guaranteed).
-
-    def _task_for(self, d, filename, total):
-        task_id = self._tasks.get(filename)
-        if task_id is None:
-            info = d.get("info_dict") or {}
-            title = _short_title(info.get("title") or filename)
-            task_id = self._progress.add_task(title, total=total, completed=0)
-            self._tasks[filename] = task_id
-            self._totals[filename] = total
-        return task_id
+    def __init__(self):
+        self._started = set()
+        self._last_width = 0
 
     def __call__(self, d):
         status = d.get("status")
         filename = d.get("filename") or d.get("tmpfilename") or "download"
-        total = d.get("total_bytes") or d.get("total_bytes_estimate")
+        info = d.get("info_dict") or {}
+        title = _short_title(info.get("title") or filename, limit=26)
+        total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+        done = d.get("downloaded_bytes") or 0
+
+        if not sys.stdout.isatty():
+            if status == "downloading" and filename not in self._started:
+                print(f"Downloading: {title}", flush=True)
+                self._started.add(filename)
+            elif status == "finished":
+                print(f"Downloaded: {title}", flush=True)
+            return
 
         if status == "downloading":
-            task_id = self._task_for(d, filename, total)
-            if total and self._totals.get(filename) != total:
-                self._progress.update(task_id, total=total)
-                self._totals[filename] = total
-            self._progress.update(task_id, completed=d.get("downloaded_bytes") or 0)
-
+            percent = min(100, int(done * 100 / total)) if total else 0
+            width = 20
+            filled = width * percent // 100
+            bar = "#" * filled + "-" * (width - filled)
+            line = f"{title} [{bar}] {percent:3d}%"
+            if d.get("speed"):
+                line += f"  {d['speed'] / 1024:.0f} KB/s"
+            padding = " " * max(0, self._last_width - len(line))
+            sys.stdout.write("\r" + line + padding)
+            sys.stdout.flush()
+            self._last_width = len(line)
         elif status == "finished":
-            task_id = self._task_for(d, filename, total)
-            final_total = total or self._totals.get(filename) or d.get("downloaded_bytes")
-            self._progress.update(task_id, total=final_total, completed=final_total)
-            self._totals[filename] = final_total
-
-        elif status == "error":
-            task_id = self._tasks.get(filename)
-            if task_id is not None:
-                self._progress.update(task_id, description=f"[red]{_short_title(filename)} (failed)")
+            line = f"{title} [{'#' * 20}] 100%"
+            padding = " " * max(0, self._last_width - len(line))
+            sys.stdout.write("\r" + line + padding + "\n")
+            sys.stdout.flush()
+            self._last_width = 0
 
 
 def _base_ydl_opts(output_dir):
@@ -172,8 +135,8 @@ def _base_ydl_opts(output_dir):
         "outtmpl": os.path.join(output_dir, "%(title)s.%(ext)s"),
         # yt-dlp's own console chatter (destination lines, its built-in
         # progress bar, postprocessor notices) is silenced here; our own
-        # Rich progress bar (wired up via progress_hooks in download())
-        # is the only thing shown while a file is downloading.
+        # Plain hash progress bar (wired up via progress_hooks) is the only
+        # thing shown while a file is downloading.
         "quiet": True,
         "no_warnings": True,
         "noprogress": True,
@@ -216,35 +179,34 @@ def download(url, output_dir="."):
         # playlist/album URL.
         opts["noplaylist"] = True
 
-    with _build_progress() as progress:
-        opts["progress_hooks"] = [_ProgressHook(progress)]
+    opts["progress_hooks"] = [_ProgressHook()]
 
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            # Wire up postprocessors manually, in order, using yt-dlp's public
-            # add_post_processor() API (rather than the opts-based "key"
-            # string registry, which can't resolve our custom CropThumbnailPP).
-            ydl.add_post_processor(
-                FFmpegExtractAudioPP(ydl, preferredcodec="flac", preferredquality="0"),
-                when="post_process",
-            )
-            ydl.add_post_processor(CropThumbnailPP(ydl), when="post_process")
-            ydl.add_post_processor(EmbedThumbnailPP(ydl), when="post_process")
-            ydl.add_post_processor(
-                FFmpegMetadataPP(ydl, add_metadata=True), when="post_process"
-            )
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        # Wire up postprocessors manually, in order, using yt-dlp's public
+        # add_post_processor() API (rather than the opts-based "key"
+        # string registry, which can't resolve our custom CropThumbnailPP).
+        ydl.add_post_processor(
+            FFmpegExtractAudioPP(ydl, preferredcodec="flac", preferredquality="0"),
+            when="post_process",
+        )
+        ydl.add_post_processor(CropThumbnailPP(ydl), when="post_process")
+        ydl.add_post_processor(EmbedThumbnailPP(ydl), when="post_process")
+        ydl.add_post_processor(
+            FFmpegMetadataPP(ydl, add_metadata=True), when="post_process"
+        )
 
-            try:
-                info = ydl.extract_info(url, download=True)
-            except Exception as exc:  # yt-dlp raises DownloadError subclasses
-                raise DownloadError(f"Failed to download ({platform}): {exc}") from exc
+        try:
+            info = ydl.extract_info(url, download=True)
+        except Exception as exc:  # yt-dlp raises DownloadError subclasses
+            raise DownloadError(f"Failed to download ({platform}): {exc}") from exc
 
-            entries = info if isinstance(info, dict) and "entries" in info else [info]
-            results = []
-            for e in entries:
-                if not e:
-                    continue
-                filepath = (e.get("requested_downloads") or [{}])[0].get("filepath")
-                if not filepath:
-                    filepath = ydl.prepare_filename(e)
-                results.append((filepath, e))
-            return results
+        entries = info if isinstance(info, dict) and "entries" in info else [info]
+        results = []
+        for e in entries:
+            if not e:
+                continue
+            filepath = (e.get("requested_downloads") or [{}])[0].get("filepath")
+            if not filepath:
+                filepath = ydl.prepare_filename(e)
+            results.append((filepath, e))
+        return results
