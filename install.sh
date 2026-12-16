@@ -142,7 +142,7 @@ run_step() {
     if [ "$rc" -eq 0 ]; then
         if [ -t 1 ]; then
             render_progress "$STEP" "$msg"
-            printf ' (%ss)\n' "$secs"
+            printf ' (%ss)' "$secs"
         else
             printf 'done (%ss)\n' "$secs"
         fi
@@ -159,14 +159,20 @@ run_step() {
 
 done_line() {
     STEP=$((STEP + 1))
-    render_progress "$STEP" "$1"
-    printf '\n'
+    if [ -t 1 ]; then
+        render_progress "$STEP" "$1"
+    else
+        printf '%s... done\n' "$1"
+    fi
 }
 
 skip_line() {
     STEP=$((STEP + 1))
-    render_progress "$STEP" "$1"
-    printf '\n'
+    if [ -t 1 ]; then
+        render_progress "$STEP" "$1"
+    else
+        printf '%s... skipped\n' "$1"
+    fi
 }
 
 # ───────────────────── System detection ───────────────────────

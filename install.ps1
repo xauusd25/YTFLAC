@@ -111,8 +111,16 @@
         Write-Host ''
     }
 
-    function Show-Done([string]$Msg) { $St.Step++; Write-Host ((Get-Progress $St.Step) + '  ' + $Msg) }
-    function Show-Skip([string]$Msg) { $St.Step++; Write-Host ((Get-Progress $St.Step) + '  ' + $Msg) }
+    function Show-Done([string]$Msg) {
+        $St.Step++
+        $line = (Get-Progress $St.Step) + '  ' + $Msg
+        if ([Console]::IsOutputRedirected) { Write-Host $line } else { Write-Host -NoNewline ($ClrLine + $line) }
+    }
+    function Show-Skip([string]$Msg) {
+        $St.Step++
+        $line = (Get-Progress $St.Step) + '  ' + $Msg
+        if ([Console]::IsOutputRedirected) { Write-Host $line } else { Write-Host -NoNewline ($ClrLine + $line) }
+    }
 
     function Invoke-Step([string]$Msg, [scriptblock]$Work, [object[]]$WorkArgs = @()) {
         $St.Step++
@@ -130,7 +138,8 @@
 
         $secs = [int]((Get-Date) - $start).TotalSeconds
         if (-not $failed) {
-            Write-Host ($ClrLine + (Get-Progress $St.Step) + '  ' + $Msg + " (${secs}s)")
+            $line = (Get-Progress $St.Step) + '  ' + $Msg + " (${secs}s)"
+            if ([Console]::IsOutputRedirected) { Write-Host $line } else { Write-Host -NoNewline ($ClrLine + $line) }
             return
         }
         Write-Host ($ClrLine + (Get-Progress ($St.Step - 1)) + '  Failed: ' + $Msg)
