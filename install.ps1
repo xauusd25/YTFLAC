@@ -58,22 +58,13 @@
     if (-not $UseColor -and $env:WT_SESSION) { $UseColor = $true }
     if ($PSVersionTable.PSVersion.Major -ge 7) { $UseColor = $true }
 
-    if ($UseColor) {
-        $N = $esc + '[0m'; $R = $esc + '[1;38;5;196m'; $G = $esc + '[1;38;5;82m'
-        $Y = $esc + '[1;38;5;220m'; $C = $esc + '[1;38;5;51m'; $W = $esc + '[1;38;5;255m'
-        $GRAY = $esc + '[38;5;244m'; $LAV = $esc + '[1;38;5;183m'; $TEAL = $esc + '[1;38;5;80m'
-        $SHADOW = $esc + '[0;38;5;99m'; $GOLD = $esc + '[1;38;5;178m'
-        $ClrLine = "`r" + $esc + '[K'
-    } else {
-        $N=''; $R=''; $G=''; $Y=''; $C=''; $W=''; $GRAY=''; $LAV=''; $TEAL=''; $SHADOW=''; $GOLD=''
-        $ClrLine = "`r" + (' ' * 70) + "`r"
-    }
+    $N=''; $R=''; $G=''; $Y=''; $C=''; $W=''; $GRAY=''; $LAV=''; $TEAL=''; $SHADOW=''; $GOLD=''
+    $ClrLine = "`r" + (' ' * 120) + "`r"
 
     $CHK = U 0x2714; $CROSS = U 0x2718; $WARN = U 0x26A0; $PLAY = U 0x25B6
     $RULE = U 0x2501; $BAR_ON = U 0x25B0; $BAR_OFF = U 0x25B1
     $VBAR = U 0x2503; $ARROW = U 0x25B8; $BOLT = U 0x26A1
     $TOPL = U 0x250F; $BOTL = U 0x2517
-    $Frames = @(0x280B,0x2819,0x2839,0x2838,0x283C,0x2834,0x2826,0x2827,0x2807,0x280F | ForEach-Object { U $_ })
 
     $LogoEnc = @(
         '██╗   ██╗████████╗███████╗██╗      █████╗  ██████╗ '
@@ -95,30 +86,19 @@
         return 80
     }
 
-    function Get-MiniBar([int]$Done) {
-        $s = ''
-        for ($i = 1; $i -le $St.Total; $i++) { if ($i -le $Done) { $s += $BAR_ON } else { $s += $BAR_OFF } }
-        return $s
+    function Get-Progress([int]$Done) {
+        $percent = [Math]::Floor($Done * 100 / $St.Total)
+        $filled = [Math]::Floor($percent * 20 / 100)
+        $bar = ('#' * $filled) + ('-' * (20 - $filled))
+        return ('[' + $bar + '] ' + ('{0,3}' -f $percent) + '%')
     }
 
     function Show-Header {
-        $cols = Get-Cols
         Clear-Host
+        if ($env:WT_SESSION) { [Console]::Write($esc + '[3J' + $esc + '[2J' + $esc + '[H') }
         Write-Host ''
-        if ($cols -ge 52) {
-            $pad = [Math]::Floor(($cols - 51) / 2)
-            if ($pad -lt 0) { $pad = 0 }
-            $padStr = ' ' * $pad
-            foreach ($l in $LogoEnc) {
-                $shadowed = $l -replace '█', ($LAV + '█' + $SHADOW)
-                Write-Host ($padStr + $SHADOW + $shadowed + $N)
-            }
-            $sub = 'FLAC Downloader Installer'
-            $pad2 = [Math]::Floor(($cols - $sub.Length) / 2); if ($pad2 -lt 0) { $pad2 = 0 }
-            Write-Host ((' ' * $pad2) + $TEAL + $sub + $N)
-        } else {
-            Write-Host (' ' + $LAV + 'YTFLAC' + $N + ' ' + $TEAL + 'Installer' + $N)
-        }
+        foreach ($l in $LogoEnc) { Write-Host $l }
+        Write-Host 'YTFLAC installer'
         Write-Host ''
     }
 
@@ -131,8 +111,8 @@
         Write-Host ''
     }
 
-    function Show-Done([string]$Msg) { $St.Step++; Write-Host (' ' + $G + $CHK + $N + ' ' + $G + (Get-MiniBar $St.Step) + $N + ' ' + $Msg) }
-    function Show-Skip([string]$Msg) { $St.Step++; Write-Host (' ' + $Y + $WARN + $N + ' ' + $Y + (Get-MiniBar $St.Step) + $N + ' ' + $Msg) }
+    function Show-Done([string]$Msg) { $St.Step++; Write-Host ((Get-Progress $St.Step) + '  ' + $Msg) }
+    function Show-Skip([string]$Msg) { $St.Step++; Write-Host ((Get-Progress $St.Step) + '  ' + $Msg) }
 
     function Invoke-Step([string]$Msg, [scriptblock]$Work, [object[]]$WorkArgs = @()) {
         $St.Step++
@@ -141,9 +121,8 @@
         $i = 0; $out = @(); $failed = $false; $reason = ''
         try {
             while ($job.State -eq 'Running' -or $job.State -eq 'NotStarted') {
-                $frame = $Frames[$i % $Frames.Count]
-                Write-Host -NoNewline ($ClrLine + ' ' + $C + $frame + $N + ' ' + $GRAY + (Get-MiniBar ($St.Step - 1)) + $N + ' ' + $W + $Msg + $N)
-                $i++; Start-Sleep -Milliseconds 100
+                Write-Host -NoNewline ($ClrLine + (Get-Progress ($St.Step - 1)) + '  ' + $Msg)
+                Start-Sleep -Milliseconds 200
             }
             $out = @(Receive-Job -Job $job -ErrorAction SilentlyContinue | ForEach-Object { "$_" })
             if ($job.State -ne 'Completed') { $failed = $true; try { $reason = [string]$job.ChildJobs[0].JobStateInfo.Reason.Message } catch { } }
@@ -151,10 +130,10 @@
 
         $secs = [int]((Get-Date) - $start).TotalSeconds
         if (-not $failed) {
-            Write-Host ($ClrLine + ' ' + $G + $CHK + $N + ' ' + $G + (Get-MiniBar $St.Step) + $N + ' ' + $Msg + ' ' + $GRAY + "${secs}s" + $N)
+            Write-Host ($ClrLine + (Get-Progress $St.Step) + '  ' + $Msg + " (${secs}s)")
             return
         }
-        Write-Host ($ClrLine + ' ' + $R + $CROSS + $N + ' ' + $R + (Get-MiniBar ($St.Step - 1)) + $N + ' ' + $R + $Msg + $N)
+        Write-Host ($ClrLine + (Get-Progress ($St.Step - 1)) + '  Failed: ' + $Msg)
         Write-Host ''
         Write-Host (' ' + $R + $TOPL + ($RULE * 2) + ' Error details ' + ($RULE * 14) + $N)
         $tail = @($out); if ($reason) { $tail += $reason }

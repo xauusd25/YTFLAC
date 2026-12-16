@@ -1,36 +1,10 @@
-# 🎵 YTFLAC
+# YTFLAC V2.0
 
-<p align="center">
-  <img src="thumbnail.png" alt="YTFLAC" width="640">
-</p>
+![YTFLAC V2.0](thumbnail.png)
 
-**YTFLAC** is a high-quality command-line audio downloader for **YouTube** and **YouTube Music**. It grabs the highest-fidelity audio stream available, transcodes it into a **FLAC Lossless** container, and embeds the thumbnail, metadata, and (when available) lyrics directly into the file.
+YTFLAC downloads audio from YouTube and YouTube Music, converts it to FLAC, and adds available artwork and metadata. It can also add lyrics when available. The command-line tool runs on Windows, macOS, Linux, and Termux.
 
-<p align="center">
-  <b>Developed by <a href="https://github.com/xauusd25">XAU_USD_25</a></b>
-</p>
-
----
-
-## ✨ Features
-
-- 🎧 **FLAC Lossless Output** — best audio source transcoded to `.flac` (lossless container, compression level 8).
-- 🖼️ **Embedded Artwork** — high-res thumbnail merged into every file.
-- 🏷️ **Rich Metadata** — title, artist, album, year, genre, track number, composer, and more.
-- 📂 **Playlists & Albums** — pass a playlist/album URL to grab everything.
-- 🌐 **Cross-Platform** — macOS, Linux, Windows, and Android/Termux.
-
----
-
-## 📥 Installation
-
-Installers pull the latest **release archive (source zip)** from GitHub and install YTFLAC as a standalone tool via `uv` (with its own Python 3.12 and a bundled FFmpeg via `imageio-ffmpeg` — no admin rights needed).
-
-### macOS / Linux
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/xauusd25/YTFLAC/main/install.sh | bash
-```
+## Install
 
 ### Windows (PowerShell)
 
@@ -38,99 +12,54 @@ curl -fsSL https://raw.githubusercontent.com/xauusd25/YTFLAC/main/install.sh | b
 irm https://raw.githubusercontent.com/xauusd25/YTFLAC/main/install.ps1 | iex
 ```
 
-### Android (Termux)
+### macOS and Linux
 
 ```bash
-pkg update && yes | pkg upgrade
-termux-setup-storage
 curl -fsSL https://raw.githubusercontent.com/xauusd25/YTFLAC/main/install.sh | bash
 ```
 
-### Uninstall
-
-##### Same Install Script
-
-Just run the install script & choose **Uninstall**!
-
----
-
-## 🚀 Usage
-
-Just run `ytf` — it prompts you to paste a link, downloads the song to FLAC, then asks for the next one.
+### Termux
 
 ```bash
-ytf
+pkg update
+pkg install curl
+curl -fsSL https://raw.githubusercontent.com/xauusd25/YTFLAC/main/install.sh | bash
 ```
 
-```
-   _  __ ___   __  ____  _______ ____
-  | |/ //   | / / / / / / / ___// __ \
-  |   // /| |/ / / / / / /\__ \/ / / /
- /   |/ ___ / /_/ / /_/ /___/ / /_/ /
-/_/|_/_/  |_\____/\____//____/_____/
+## Commands
 
-╭─────────────────────────────────────────╮
-│ YTFLAC v1.0.0 · DEV: XAU_USD_25         │
-│ YouTube & YouTube Music → FLAC Lossless │
-╰─────────────────────────────────────────╯
-Downloads go to: /home/you/Downloads/YTFLAC
-Paste a link (Ctrl+C to exit) >
+```text
+ytf                         Start the interactive downloader
+ytf -o <folder>             Choose a download folder
+ytf --check                 Check required dependencies
+ytf -V, --version           Show the version
+ytf -h, --help              Show all commands
+ytf -U, --update            Update YTFLAC
+ytf -rm, --remove           Uninstall YTFLAC
 ```
 
-- Paste a **YouTube / YouTube Music** link (song or playlist) and press **Enter**.
-- After the download finishes, it prompts again for the next link.
-- **Ctrl+C** exits the tool.
+`ytf -U` and `ytf --update` detect Windows, macOS, Linux, or Termux and run the matching installer directly. They skip the installer’s action menu. `ytf -rm` and `ytf --remove` uninstall the tool.
 
-### Other options
+`ytflac` is also available as a command name.
 
-```bash
-# All files land in ~/Downloads/YTFLAC (per-platform Downloads folder).
-# Override the output folder:
-ytf -o ~/Music
+## Audio files
 
-# Check required dependencies:
-ytf --check
+Downloads are saved to `~/Downloads/YTFLAC` by default. Use `-o` to choose another folder. YTFLAC embeds available cover art and metadata, and adds lyrics when available. FLAC conversion does not restore audio detail that was absent from the source stream.
 
-# Show version:
-ytf --version
-```
+## Requirements
 
-Files are saved as `Title.flac` with embedded cover art and metadata. `ytflac` also works as a command; `ytf` is the short form (like `gig`).
+The installer provides Python and the required packages. FFmpeg is used for FLAC conversion and artwork processing. Run `ytf --check` to review the setup.
 
----
+## Responsible use
 
-## 🧱 Project Structure
+Download only content you have the right to save, and follow copyright law and YouTube’s terms.
 
-```
-YTFLAC/
-├── ytflac/            # Python package
-│   ├── __init__.py    # version & developer info
-│   ├── downloader.py  # yt-dlp download + FLAC post-processing
-│   ├── metadata.py    # mutagen tag/artwork embedding
-│   ├── paths.py       # per-platform Downloads/YTFLAC folder
-│   └── cli.py         # interactive loop + big banner
-├── install.sh         # macOS / Linux / Termux installer
-├── install.ps1        # Windows installer
-├── pyproject.toml     # PEP 517 packaging + entry points
-├── LICENSE            # MIT License
-├── thumbnail.png      # repo banner
-└── README.md
-```
+## License
 
----
+MIT. See [LICENSE](LICENSE).
 
-## ⚠️ Disclaimer
 
-This tool is provided for **personal and educational use only**. Users are responsible for ensuring their downloads comply with applicable copyright laws and YouTube's Terms of Service. Please respect artists and support them by purchasing official releases.
+## Images
 
----
-
-## 📄 License
-
-This project is licensed under the [MIT License](LICENSE).
-
----
-
-<p align="center">
-  <b>Made with ❤️ by <a href="https://github.com/xauusd25">XAU_USD_25</a></b>
-</p>
+- `thumbnail.png` — README project thumbnail
+- `social-preview.png` — upload this under GitHub repository Settings → General → Social preview

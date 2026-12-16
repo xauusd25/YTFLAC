@@ -26,17 +26,7 @@ case "${1:-}" in
 esac
 
 # ─────────────────────────── Colors ───────────────────────────
-N=$'\033[0m'
-R=$'\033[1;38;5;196m'
-G=$'\033[1;38;5;82m'
-Y=$'\033[1;38;5;220m'
-C=$'\033[1;38;5;51m'
-W=$'\033[1;38;5;255m'
-GRAY=$'\033[38;5;244m'
-LAV=$'\033[1;38;5;183m'
-SHADOW=$'\033[0;38;5;99m'
-TEAL=$'\033[1;38;5;80m'
-GOLD=$'\033[1;38;5;178m'
+N=""; R=""; G=""; Y=""; C=""; W=""; GRAY=""; LAV=""; SHADOW=""; TEAL=""; GOLD=""
 
 LOGO=(
 "██╗   ██╗████████╗███████╗██╗      █████╗  ██████╗"
@@ -46,8 +36,6 @@ LOGO=(
 "   ██║      ██║   ██║     ███████╗██║  ██║╚██████╗"
 "   ╚═╝      ╚═╝   ╚═╝     ╚══════╝╚═╝  ╚═╝ ╚═════╝"
 )
-
-FRAMES=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
 
 TOTAL_STEPS=1
 STEP=0
@@ -86,24 +74,20 @@ get_cols() {
 
 has_tty() { ( : < /dev/tty ) 2>/dev/null; }
 
-print_header() {
-    local cols pad line sub="FLAC Downloader Installer"
-    cols=$(get_cols)
-    clear
-    echo
-    if [ "$cols" -ge 52 ]; then
-        pad=$(( (cols - 51) / 2 ))
-        for line in "${LOGO[@]}"; do
-            printf '%*s%s%s%s\n' "$pad" '' "$SHADOW" \
-                "$(printf '%s' "$line" | sed "s/█/${LAV}█${SHADOW}/g")" "$N"
-        done
-        pad=$(( (cols - ${#sub}) / 2 ))
-        if [ "$pad" -lt 0 ]; then pad=0; fi
-        printf '%*s%s%s%s\n' "$pad" '' "$TEAL" "$sub" "$N"
-    else
-        printf '%sYTFLAC%s %sInstaller%s\n' "$LAV" "$N" "$TEAL" "$N"
+clear_terminal() {
+    [ -t 1 ] || return 0
+    if command -v clear >/dev/null 2>&1 && clear 2>/dev/null; then
+        return 0
     fi
-    echo
+    printf '\033[3J\033[2J\033[H'
+}
+
+print_header() {
+    local line
+    clear_terminal
+    printf '\n'
+    for line in "${LOGO[@]}"; do printf '%s\n' "$line"; done
+    printf 'YTFLAC installer\n\n'
 }
 
 fail_box() {  # fail_box <title> <line>...
@@ -126,54 +110,63 @@ cleanup() {
 trap cleanup EXIT
 trap 'echo; echo; echo " ${Y}⚠ Installation cancelled${N}"; exit 130' INT TERM
 
+render_progress() {  # render_progress <completed steps> <message>
+    local done="$1" msg="$2" percent filled width=20 bar='' i
+    percent=$((done * 100 / TOTAL_STEPS))
+    filled=$((percent * width / 100))
+    for ((i = 0; i < width; i++)); do
+        if [ "$i" -lt "$filled" ]; then bar+='#'; else bar+='-'; fi
+    done
+    printf '\r\033[K[%s] %3d%%  %s' "$bar" "$percent" "$msg"
+}
+
 run_step() {
     STEP=$((STEP + 1))
-    local msg="$1" cmd="$2" start=$SECONDS i=0 rc=0 secs
-
+    local msg="$1" cmd="$2" start=$SECONDS rc=0 secs
     : > "$LOG"
     bash -c "$cmd" > "$LOG" 2>&1 < /dev/null &
     CUR_PID=$!
 
-    while kill -0 "$CUR_PID" 2>/dev/null; do
-        printf '\r\033[K %s%s%s %s%s%s %s%s%s' \
-            "$C" "${FRAMES[$((i % 10))]}" "$N" \
-            "$GRAY" "$(mini_bar $((STEP - 1)))" "$N" \
-            "$W" "$msg" "$N"
-        i=$((i + 1))
-        sleep 0.1
-    done
+    if [ -t 1 ]; then
+        while kill -0 "$CUR_PID" 2>/dev/null; do
+            render_progress "$((STEP - 1))" "$msg"
+            sleep 0.2
+        done
+    else
+        printf '%s... ' "$msg"
+    fi
 
     wait "$CUR_PID" || rc=$?
     CUR_PID=""
     secs=$((SECONDS - start))
-
     if [ "$rc" -eq 0 ]; then
-        printf '\r\033[K %s✔%s %s%s%s %s %s%ss%s\n' \
-            "$G" "$N" "$G" "$(mini_bar "$STEP")" "$N" "$msg" "$GRAY" "$secs" "$N"
-    else
-        printf '\r\033[K %s✘%s %s%s%s %s%s%s\n' \
-            "$R" "$N" "$R" "$(mini_bar $((STEP - 1)))" "$N" "$R" "$msg" "$N"
-        echo
-        printf ' %s┏━ Error details ━━━━━━━━━━━━━━%s\n' "$R" "$N"
-        tail -n 15 "$LOG" | while IFS= read -r l; do
-            printf ' %s┃%s %s\n' "$R" "$N" "$l"
-        done
-        printf ' %s┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$R" "$N"
-        cp "$LOG" "$HOME/ytflac_install_error.log" 2>/dev/null || true
-        echo
-        printf ' %sFull log saved:%s %s~/ytflac_install_error.log%s\n\n' "$Y" "$N" "$W" "$N"
-        exit 1
+        if [ -t 1 ]; then
+            render_progress "$STEP" "$msg"
+            printf ' (%ss)\n' "$secs"
+        else
+            printf 'done (%ss)\n' "$secs"
+        fi
+        return 0
     fi
+
+    if [ -t 1 ]; then printf '\r\033[K'; fi
+    printf 'Failed: %s\n' "$msg" >&2
+    tail -n 15 "$LOG" >&2 || true
+    cp "$LOG" "$HOME/ytflac_install_error.log" 2>/dev/null || true
+    printf 'Full log saved: ~/ytflac_install_error.log\n\n' >&2
+    exit 1
 }
 
-done_line() {  # done_line <message>   (a finished step that ran in the foreground)
+done_line() {
     STEP=$((STEP + 1))
-    printf ' %s✔%s %s%s%s %s\n' "$G" "$N" "$G" "$(mini_bar "$STEP")" "$N" "$1"
+    render_progress "$STEP" "$1"
+    printf '\n'
 }
 
-skip_line() {  # skip_line <message>
+skip_line() {
     STEP=$((STEP + 1))
-    printf ' %s⚠%s %s%s%s %s\n' "$Y" "$N" "$Y" "$(mini_bar "$STEP")" "$N" "$1"
+    render_progress "$STEP" "$1"
+    printf '\n'
 }
 
 # ───────────────────── System detection ───────────────────────
@@ -314,7 +307,7 @@ do_install() {
         return 0
     fi
 
-    TOTAL_STEPS=3
+    TOTAL_STEPS=4
     run_step "Installing uv (Python manager)" \
         "if command -v uv >/dev/null 2>&1; then uv --version; else curl -LsSf https://astral.sh/uv/install.sh | UV_NO_MODIFY_PATH=1 sh; fi"
 
